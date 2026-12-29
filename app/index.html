@@ -12,5 +12,11 @@
 </style>
 <script type="application/javascript" src="superplanner.js"></script>
 </head>
-<body><div id="loading">Загрузка…</div></body>
+<body><div id="loading"></div>
+<script>
+  // The app isn't here yet: the same choice as its own (WebDevicePrefs)
+  const lang = new URLSearchParams(location.search).get('lang') || localStorage.getItem('sp.lang') || navigator.language || '';
+  document.getElementById('loading').textContent = lang.toLowerCase().startsWith('ru') ? 'Загрузка…' : 'Loading…';
+</script>
+</body>
 </html>
