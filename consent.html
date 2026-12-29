@@ -4,13 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src https://odirrcsfniuxbutaedjw.supabase.co; base-uri 'none'; form-action 'none'">
 <title>Super Planner — доступ</title>
 <!--
   The consent screen of the Super Planner MCP server (docs/mcp.md). Supabase Auth sends
-  the browser here with ?authorization_id=… when Claude asks for access; after sign-in
-  this page shows who asks and approves or denies. Served from GitHub Pages: Supabase
-  doesn't serve HTML from its own domain. The URL and the publishable key are public by
-  design; the data is protected by row-level security.
+  the browser here with ?authorization_id=… when Claude asks for access; consent.js signs in,
+  shows who asks and approves or denies. Served from GitHub Pages: Supabase doesn't serve HTML
+  from its own domain. The policy above lets the page load only its own script and talk only to
+  Supabase. The URL and the publishable key are public by design; the data is protected by
+  row-level security.
 -->
 <style>
   :root { --accent: #5b45b0; --text: #1c1b1f; --muted: #605d66; --line: #e2dfe8; --error: #b3261e; }
@@ -32,74 +35,6 @@
 </head>
 <body>
 <main id="app"><p class="muted">Загрузка…</p></main>
-<script type="module">
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.120.0'
-
-const SUPABASE_URL = 'https://odirrcsfniuxbutaedjw.supabase.co'
-const SUPABASE_KEY = 'sb_publishable_mTNLjP6pwAW9hMjC2j0rFg_Ea7O4qtJ'
-
-const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { flowType: 'pkce', detectSessionInUrl: true } })
-const app = document.getElementById('app')
-const params = new URLSearchParams(location.search)
-const authorizationId = params.get('authorization_id')
-
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
-const show = (html) => { app.innerHTML = html }
-const fail = (message) => show(`<h1>Не получилось</h1><p class="error">${esc(message)}</p>
-  <p class="muted">Попробуй подключить коннектор в claude.ai ещё раз.</p>`)
-
-async function run() {
-  if (!authorizationId) {
-    show(`<h1>Super Planner</h1><p class="muted">Эта страница открывается сама, когда коннектор
-      Super Planner подключают в claude.ai.</p>`)
-    return
-  }
-  const { data: { session } } = await supabase.auth.getSession()
-  if (!session) {
-    show(`<h1>Super Planner</h1><p>Claude просит доступ к твоим данным в Super Planner. Сначала войди
-      тем же аккаунтом, что и в приложении.</p>
-      <div class="row"><button class="primary" id="signin">Войти через Google</button></div>`)
-    document.getElementById('signin').onclick = async () => {
-      const back = `${location.origin}${location.pathname}?authorization_id=${encodeURIComponent(authorizationId)}`
-      const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: back } })
-      if (error) fail(error.message)
-    }
-    return
-  }
-  const { data, error } = await supabase.auth.oauth.getAuthorizationDetails(authorizationId)
-  if (error) return fail(error.message)
-  if (!data.authorization_id) {
-    location.replace(data.redirect_url) // already allowed earlier
-    return
-  }
-  const host = (() => { try { return new URL(data.redirect_uri).host } catch { return data.redirect_uri } })()
-  // Anyone can register a client (dynamic registration): only claude.ai is expected here
-  const trusted = host === 'claude.ai'
-  show(`<h1>Дать доступ?</h1>
-    ${trusted ? '' : `<p class="warn">Доступ просит не claude.ai, а ${esc(host)}. Если ты сейчас не
-      подключал коннектор сам, нажми «Отказать».</p>`}
-    <p><b>${esc(data.client?.name || 'Приложение')}</b> <span class="muted">(${esc(host)})</span>
-      просит доступ к Super Planner.</p>
-    <p>Сможет читать: дни и планы, «Главное на день», задачи, недели, ценности и блоки.
-      Менять ничего не сможет.</p>
-    <p class="muted">Аккаунт: ${esc(data.user?.email)}</p>
-    <div class="row"><button id="deny">Отказать</button><button class="primary" id="allow">Разрешить</button></div>`)
-  const decide = async (allow) => {
-    for (const b of app.querySelectorAll('button')) b.disabled = true
-    const call = allow ? supabase.auth.oauth.approveAuthorization : supabase.auth.oauth.denyAuthorization
-    const { error } = await call.call(supabase.auth.oauth, authorizationId)
-    if (error) fail(error.message)
-  }
-  let armed = trusted
-  document.getElementById('allow').onclick = (e) => {
-    if (armed) return decide(true)
-    armed = true // a second tap, as for destructive actions in the app
-    e.target.textContent = 'Точно разрешить'
-  }
-  document.getElementById('deny').onclick = () => decide(false)
-}
-
-run().catch((e) => fail(e?.message || String(e)))
-</script>
+<script type="module" src="consent.js"></script>
 </body>
 </html>
